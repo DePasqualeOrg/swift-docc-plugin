@@ -161,10 +161,26 @@ import PackagePlugin
             stopPreviewProcess()
         }
         interruptSignalSource.resume()
-        
-        // Run the docc preview process and wait until it exits.
+
+        // Run the docc preview process
         try previewProcess.run()
+
+        #if !os(Windows)
+        // Monitor for parent process death (e.g., if the parent is killed with SIGKILL).
+        // When this happens, terminate the docc preview process to avoid orphaned processes.
+        // Start monitoring AFTER the process is launched to avoid race conditions.
+        let parentMonitor = ParentProcessMonitor {
+            stopPreviewProcess()
+        }
+        parentMonitor.start()
+        #endif
+
         previewProcess.waitUntilExit()
+
+        #if !os(Windows)
+        // Stop monitoring once the process has exited
+        parentMonitor.stop()
+        #endif
         
         // Check whether the `docc preview` invocation was successful.
         guard previewProcess.terminationReason == .exit && previewProcess.terminationStatus == 0 else {
